@@ -1,1 +1,0 @@
-This is the blog of the first project: An autonomous vacuum
