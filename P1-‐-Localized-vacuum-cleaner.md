@@ -11,10 +11,12 @@ and if we make a code and execute it the result of the coordinates we took is th
 
 ## 2ª fase: Making the cell grid
 
-Primero creamos una matriz auxiliar del mismo tamaño en blanco, lo pponemos a 1 y multiplicamos por 127, ya que es el valor asignado al blanco, luego pintamos los pixeles de negro en la matriz aux que están en negro en el mapa
+Primero dilatamos el mapa que hemos obtenido para poder tomar al robot como un punto y tener un margen de seguridad frente a obstáculos, la dilatación la hacemos con la función dilate() de OpenCV.
+
+Después creamos una matriz auxiliar del mismo tamaño en blanco, lo pponemos a 1 y multiplicamos por 127, ya que es el valor asignado al blanco, luego pintamos los pixeles de negro en la matriz aux que están en negro en el mapa
 
 Luego calculamos el tamaño de otra matriz nueva, dividiendo el ancho y el alto del mapa entre el tamaño que hemos asigando la celda, cogemos el valor entero.
 
 Luego en la nueva matriz de celdas con dos bucles for cogemos el bloque de cada celda, y definimos el valor de la celda como el mas frecuente en todos los piexeles que la componen.
 
-Por ultimo pintamos de azul la celda en la que esta el robot
+Por ultimo pintamos de azul la celda en la que esta el robot.
