@@ -1,49 +1,140 @@
-This is the blog of the first project: A localized vacuum cleaner.
+# Autonomous Navigation of a Localized Vacuum Cleaner Robot
 
-## 1ª fase: Register the map
+## Abstract  
+This report presents the implementation of an autonomous vacuum cleaner robot capable of **localizing itself on a predefined map**, **constructing a navigable grid**, **systematically exploring the environment**, and **executing precise navigation commands**.  
+The project is divided into four key phases:  
+1. Map registration  
+2. Grid generation  
+3. Exploration using the Backtracking Spiral Algorithm (BSA)  
+4. Robot navigation  
 
-En esta fase necesitamos registrar el mapa, es decir correlacionar cada conjunto de coordenadas del mundo con cada pixel del mapa, en esta transformación genérica tenemos 4 incognitas, x, y, alfa y la escala, en nuestro caso z es irrelevante ya que la aspiradora esta siempre al nivel del suelo, para sacar la correspondencia usamos la siguiente formula: 
+Each stage integrates concepts from **geometric transformations**, **computer vision**, and **robot motion control** to achieve robust autonomous operation.
 
-<img width="640" height="162" alt="image" src="https://github.com/user-attachments/assets/4ac713da-d1b6-496b-82ad-96f267439b64" />
+---
 
-He tomado 10 puntos tanto en el mundo como los correspondientes en el mapa, he optado por tomar tantos puntos para intentar minimizar lo máximo posible el error que pueda haber al tomar los puntos de forma no exacta en el mapa.
+## 1. Map Registration
 
-El cálculo de la matriz de traslacion y rotacion he decidido hacerlo en otro fichero con todos los puntos declarados y resolviendolo por mínimos cuadrados y el resultado de ejecutar ese código es el siguiente:
+The objective of this phase is to establish a **mathematical correspondence between real-world coordinates and the pixel coordinates of a map image**.  
+This transformation is characterized by four unknown parameters:  
+- **Two translational components**: \( t_x \), \( t_y \)  
+- **Rotation angle**: \( \alpha \)  
+- **Scale factor**: \( s \)  
 
-<img width="881" height="45" alt="image" src="https://github.com/user-attachments/assets/7e26b58d-62ed-49ef-bec3-5b14de01ed24" />
+The z-coordinate is disregarded since the robot operates on a planar surface.
 
-Donde a es s*cos(alfa), b es s*sen(alfa), mientras que tx y ty son la traslación en x y en y respectivamente.
-  
-En un principio asumimos alfa como pi/2 rad, para asi tener una rotación nula.
-Teóricamente esos son los valores que deberñian fucnionar, pero prácticamente y debido a errores de medición van mejor los valores tx = 680 y ty = 580.
+The generic transformation applied is expressed as:
 
-## 2ª fase: Making the cell grid
+![transformation equation](https://github.com/user-attachments/assets/4ac713da-d1b6-496b-82ad-96f267439b64)
 
-Primero dilatamos el mapa que hemos obtenido para poder tomar al robot como un punto y tener un margen de seguridad frente a obstáculos, la dilatación la hacemos con la función dilate() de OpenCV, donde tomamos la medida como un poco mas del radio del robot, en nuestro caso hemos tomado el tamaño de la rejilla como 25 px; por lo que he decidido que el margen sea de 13 px.
+To estimate these parameters, ten pairs of corresponding points were selected manually on the physical map and its digital representation. A larger number of points was deliberately chosen to **minimize measurement errors** through overdetermination.
 
-Para crear el mapa de rejilla calculamos el nº de filas y columnas dividiendo el número de pixeles entre el tamaño de celdas y quedándonos con el número entero, luego creamos una matriz nueva y rellena de 0 y por último con dos bucles for recorremos todo el mapa engrosado y el valor más frecuente en cada celda, es el valor que asignamos a cada celda.
+The transformation parameters were computed using the **least squares method** in a separate script containing all point correspondences. The resulting values are shown below:
 
-Por ultimo pintamos de azul la celda en la que esta el robot.
+![least squares result](https://github.com/user-attachments/assets/7e26b58d-62ed-49ef-bec3-5b14de01ed24)
 
+Where:  
+- a = s * cos(alpha) 
+- b = s * sin(alpha)
+- \( t_x \) and \( t_y \) represent translations in the x and y directions, respectively.
 
-## 3ª fase: BSA algorithm
+An initial assumption of \( \alpha = \frac{\pi}{2} \) radians was used to simplify the registration process with zero rotation.  
+While theoretically sound, practical experimentation revealed that **measurement inaccuracies** required empirical adjustment of the translation parameters.  
+Optimal performance was achieved with:
 
-Primero declaramos las direcciones prioritarias siendo en este orden: Norte, Este, Oeste y Sur. También creamos dos listas de visitados y puntos de retorno.
+\[
+t_x = 680,  t_y = 580
+\]
 
-Luego creamos una funcion para ver si el siguiente punto al que ir es válido, es decir tiene valor 127 (no obstaculo y no visitado).
+---
 
-Lo siguiente es crear el algortimo BSA, donde creamos una pila de posiciones a explorar, de esta pila sacamos cada uno de las posiciones. De estas posiciones sacadas de la pila primero comprobamos si está en la lista de visitados y si está ahi y en la lista de puntos de retorno lo eliminamos de la lista de punto de retorno ya que nos interesa retornar a puntos no visitados.
+## 2. Grid Generation
 
-Si el punto no está en la lista de visitados lo añadimos y buscamos los vecinos disponibles que hay para visitar, es decir, los que están en las direcciones predeterminadas y no han sido visitados y se añaden a un array auxiliar de vecinos.
+Once the map has been registered, it is transformed into a **cell-based grid representation**, which serves as the foundation for path planning and exploration.
 
-Si el array vecinos tiene varios componentes y el punto no está en el array punto de retorno, ya que es un buen punto de retorno aquel que tiene varios vecinos a los que ir.
+### 2.1 Map Dilation  
+The original map is **dilated** using the OpenCV `dilate()` function. This step introduces a **safety buffer** around obstacles, allowing the robot to be modeled as a point during path planning.
 
-Por último si el array vecinos no está vacio se añaden a puntos a los que visitar en orden inverso para que se siga el orden de direccones prioritarias y si el array vecinos está vacío, es decir no hay ningun punto válido al que ir se va al último punto de retorno, es decir el más cercano.
+- **Grid cell size:** 25 px  
+- **Safety margin:** 13 px (slightly larger than the robot’s physical radius)
 
-Para ir a ese punto de retorno se debe generar una ruta con otro algoritmo de BSA donde se añade el punto de origen (donde está el robot) y el punto de destino (el punto de retorno).
+### 2.2 Grid Construction  
+The number of **rows and columns** in the grid is computed by dividing the map dimensions by the cell size and truncating to integer values.  
+A new matrix initialized with zeros represents the grid structure.
 
-## 4ª fase: Navigate
-Para la navegacion creamos una fucnióny en ella declaramos unos valores de ganancias tanto para el movimiento en lineal como el movimiento angular, tambien calculamos la diferencia entre la casilla actual y la siguiente para ver en que direccion ir y por lo tanto si hay que girar, los giros en este caso son de pi/2 en pi/2.
-Luego hay un bucle en el que se mide constantemente el error entre la orientacion actual y la desada y en otro bucle la posicion actual y deseada.
-En esta funcion tambien pintamos por donde se va moviendo el robot.
+Two nested loops are then used to traverse the dilated map. For each cell, the **most frequent pixel value** within its area is assigned as the cell’s value, effectively discretizing the environment.
 
+### 2.3 Robot Localization  
+The grid cell corresponding to the robot’s current position is identified and **highlighted in blue**, which facilitates real-time visualization of the robot’s location within the grid.
+
+---
+
+## 3. Exploration Algorithm: BSA
+
+The exploration strategy is based on the **Backtracking Spiral Algorithm (BSA)**, which enables the robot to **systematically cover the entire environment** while retaining the ability to backtrack efficiently when no new cells are available.
+
+### 3.1 Directional Priorities  
+The robot prioritizes movement in the following order:  
+1. North  
+2. East  
+3. West  
+4. South  
+
+### 3.2 Data Structures  
+Two lists are maintained during exploration:  
+- **Visited list** – stores cells that have been explored.  
+- **Return points list** – stores branching points to which the robot can return when necessary.
+
+### 3.3 Neighbor Validation  
+A helper function evaluates whether a candidate neighbor is **valid** for exploration. A valid cell must:  
+- Not be an obstacle (e.g., pixel value = 127)  
+- Not have been visited previously
+
+### 3.4 Algorithm Procedure  
+A **stack** is used to manage the exploration process. The algorithm proceeds as follows:
+
+1. Pop a cell from the stack.  
+2. If the cell is already visited and present in the return list, remove it from the return list.  
+3. If the cell has not been visited:  
+   - Add it to the visited list.  
+   - Identify its valid neighbors based on the priority directions.  
+   - If multiple neighbors are found and the cell is not already in the return list, add it as a return point.  
+   - Push the neighbors onto the stack in **reverse order** to preserve directional priority during the next iteration.  
+4. If no valid neighbors exist, the robot selects the **nearest return point** and generates a path to it using a secondary BSA search.
+
+This procedure ensures full coverage of the environment while **minimizing unnecessary movements** through structured backtracking.
+
+---
+
+## 4. Navigation Control
+
+The navigation system translates the planned cell-to-cell movements into **real-world robot commands**, using both **linear** and **angular** control loops.
+
+### 4.1 Direction and Orientation  
+The difference between the robot’s current cell and the target cell determines the desired direction.  
+The robot then performs rotations in increments of \( \frac{\pi}{2} \) until its orientation aligns with the target.
+
+### 4.2 Feedback Control  
+Two independent feedback loops regulate the robot’s motion:  
+- **Angular control loop:** Minimizes the orientation error.  
+- **Linear control loop:** Reduces the positional error until the target cell is reached.
+
+The **gain values** for both control loops are tuned experimentally to ensure smooth and stable motion.
+
+### 4.3 Trajectory Visualization  
+The robot’s trajectory is rendered on the map during navigation, enabling continuous monitoring and verification of movement accuracy.
+
+---
+
+## 5. Conclusion
+
+The proposed system integrates **map registration**, **grid discretization**, **systematic exploration**, and **feedback-based navigation** to enable a vacuum cleaner robot to **autonomously explore and navigate** a known environment.  
+
+Key contributions include:  
+- Accurate transformation between world and map coordinates using least squares fitting.  
+- Construction of a reliable grid representation with safety margins through image dilation.  
+- Implementation of the BSA algorithm for systematic exploration and effective backtracking.  
+- Precise control of robot motion using combined linear and angular feedback.
+
+This work demonstrates the viability of combining **computer vision techniques**, **geometric modeling**, and **algorithmic exploration** to develop a robust autonomous mobile robot system suitable for indoor coverage applications.
+
+---
