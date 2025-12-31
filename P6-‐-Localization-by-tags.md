@@ -115,7 +115,7 @@ The robot’s pose estimate is continuously updated using:
 - **Vision-based localization** when AprilTags are detected
 - **Odometry-based estimation** when no visual landmarks are available
 
-The estimated pose \((x, y, \theta)\) is displayed in real time using the WebGUI interface, allowing visual evaluation of localization performance.
+The estimated pose $(x, y, \theta)$ is displayed in real time using the WebGUI interface, allowing visual evaluation of localization performance.
 
 ---
 
