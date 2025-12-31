@@ -29,11 +29,13 @@ The rotation vector is converted into a rotation matrix using the Rodrigues tran
 
 ### 1.3 Camera–Tag Transformation
 
-From the PnP output, a homogeneous transformation matrix \( T_{\text{camera\_tag}} \) is constructed, representing the pose of the tag with respect to the camera. To obtain the camera pose in the tag reference frame, this matrix is inverted:
+From the PnP output, a homogeneous transformation matrix $T_{\mathrm{camera\_tag}}$ is constructed, representing the pose of the tag with respect to the camera. To obtain the camera pose in the tag reference frame, this matrix is inverted:
 
-\[
-T_{\text{tag\_camera}} = T_{\text{camera\_tag}}^{-1}
-\]
+$$
+T_{\mathrm{tag\_camera}} = T_{\mathrm{camera\_tag}}^{-1}
+$$
+
+
 
 This transformation provides the relative position and orientation of the camera with respect to the detected tag.
 
@@ -43,18 +45,18 @@ This transformation provides the relative position and orientation of the camera
 
 ### 2.1 Known Tag Poses
 
-The global poses of all AprilTags are stored in a YAML configuration file. Each tag pose is defined by a position \((x_w, y_w, z_w)\) and a yaw angle representing its orientation in the world frame.
+The global poses of all AprilTags are stored in a YAML configuration file. Each tag pose is defined by a position $(x_w, y_w, z_w)$ and a yaw angle representing its orientation in the world frame.
 
-Using this information, a homogeneous transformation matrix \( T_{\text{world\_tag}} \) is constructed using standard planar rotation:
+Using this information, a homogeneous transformation matrix $T_{\mathrm{world\_tag}}$ is constructed using standard planar rotation:
 
-\[
-R(\text{yaw}) =
+$$
+R(\mathrm{yaw}) =
 \begin{bmatrix}
-\cos(\text{yaw}) & -\sin(\text{yaw}) & 0 \\
-\sin(\text{yaw}) & \cos(\text{yaw}) & 0 \\
+\cos(\mathrm{yaw}) & -\sin(\mathrm{yaw}) & 0 \\
+\sin(\mathrm{yaw}) & \cos(\mathrm{yaw}) & 0 \\
 0 & 0 & 1
 \end{bmatrix}
-\]
+$$
 
 ---
 
@@ -68,17 +70,18 @@ Due to differences in coordinate conventions between the camera, AprilTag detect
 
 The camera pose in the world reference frame is obtained by composing transformations:
 
-\[
-T_{\text{world\_camera}} = T_{\text{world\_tag}} \cdot T_{\text{tag\_camera}}
-\]
+$$
+T_{\mathrm{world\_camera}} = T_{\mathrm{world\_tag}} \cdot T_{\mathrm{tag\_camera}}
+$$
 
-A translation offset based on the known world position of the tag is applied. From the resulting transformation matrix, the robot’s global position \((x, y)\) and yaw angle are extracted.
+
+A translation offset based on the known world position of the tag is applied. From the resulting transformation matrix, the robot’s global position $(x, y)$ and yaw angle are extracted.
 
 ---
 
 ## 3. Odometry-Based Pose Propagation
 
-When no AprilTag is detected, the system relies on odometry to estimate the robot’s pose. The pose is propagated using a unicycle kinematic model, integrating linear velocity \(v\), angular velocity \(w\), and a time step \(dt\).
+When no AprilTag is detected, the system relies on odometry to estimate the robot’s pose. The pose is propagated using a unicycle kinematic model, integrating linear velocity $v$, angular velocity $w$, and a time step $dt$.
 
 Two motion cases are considered:
 - **Non-zero angular velocity**, modeled as motion along a circular arc
