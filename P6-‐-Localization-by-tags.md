@@ -11,7 +11,6 @@ This project implements a mobile robot localization system that combines vision-
 AprilTags are detected in grayscale images using the `pyapriltags` library. When multiple tags are present in the image, the system selects the closest one by computing the area of the polygon formed by its detected corners in the image plane. The tag with the largest area is assumed to be the closest to the camera and therefore the most reliable for pose estimation.
 
 ---
-
 ### 1.2 Perspective-n-Point (PnP) Problem
 
 After selecting the closest tag, the Perspective-n-Point (PnP) problem is solved to estimate the relative pose between the camera and the detected tag.
