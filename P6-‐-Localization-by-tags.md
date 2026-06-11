@@ -90,6 +90,7 @@ Two motion cases are considered:
 This odometric estimation provides a short-term pose prediction until visual measurements become available again.
 
 In this project, the previous pose, the odometry-based estimate, and the vision-based estimate are stored, and a fusion strategy is applied to reduce the error when odometry drifts.
+
 ---
 
 ## 4. Obstacle-Aware Random Motion Strategy
