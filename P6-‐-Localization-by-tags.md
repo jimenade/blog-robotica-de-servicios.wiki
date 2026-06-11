@@ -1,6 +1,6 @@
 # AprilTag-Based Robot Localization System
 
-This project implements a mobile robot localization system that combines vision-based pose estimation using AprilTags with odometric dead reckoning when visual information is unavailable. The system operates in real time and continuously estimates the robot’s pose in a known global reference frame.
+This project implements a mobile robot localization system that combines vision-based pose estimation using AprilTags with odometric dead reckoning when visual information is unavailable. The system operates in real time and continuously estimates the robot's pose in a known global reference frame.
 
 ---
 
@@ -8,7 +8,7 @@ This project implements a mobile robot localization system that combines vision-
 
 ### 1.1 AprilTag Detection
 
-AprilTags are detected in grayscale images using the `pyapriltags` library. When multiple tags are present in the image, the system selects the closest tag by computing the area of the polygon formed by its detected corners in the image plane. The tag with the largest area is assumed to be the closest to the camera and therefore the most reliable for pose estimation.
+AprilTags are detected in grayscale images using the `pyapriltags` library. When multiple tags are present in the image, the system selects the closest one by computing the area of the polygon formed by its detected corners in the image plane. The tag with the largest area is assumed to be the closest to the camera and therefore the most reliable for pose estimation.
 
 ---
 
@@ -19,7 +19,7 @@ After selecting the closest tag, the Perspective-n-Point (PnP) problem is solved
 - **2D image points** correspond to the detected pixel coordinates of the tag corners.
 - **3D object points** are defined in the tag coordinate frame, assuming a planar square marker with known size.
 
-The OpenCV function `cv2.solvePnP` is used with the `SOLVEPNP_IPPE_SQUARE` flag, which is well suited for planar square markers. This function returns:
+The OpenCV function `cv2.solvePnP` is used with the `SOLVEPNP_IPPE_SQUARE` flag, which is well-suited for planar square markers. This function returns:
 - A rotation vector (`rvec`)
 - A translation vector (`tvec`)
 
@@ -62,26 +62,26 @@ $$
 
 ### 2.2 Coordinate Frame Alignment
 
-Due to differences in coordinate conventions between the camera, AprilTag detection, and the world reference frame, an additional fixed rotation matrix is applied to align the axes consistently across all frames.
+Due to differences in coordinate conventions between the camera, AprilTag detection system, and the world reference frame, an additional fixed rotation matrix is applied to ensure consistent axis alignement across all frames.
 
 ---
 
 ### 2.3 World-to-Camera Transformation
 
-The camera pose in the world reference frame is obtained by composing transformations:
+The camera pose in the world reference frame is obtained by composing the transformations:
 
 $$
 T_{\mathrm{world\_camera}} = T_{\mathrm{world\_tag}} \cdot T_{\mathrm{tag\_camera}}
 $$
 
 
-A translation offset based on the known world position of the tag is applied. From the resulting transformation matrix, the robot’s global position $(x, y)$ and yaw angle are extracted.
+A translation offset based on the known world position of the tag is applied. From the resulting transformation matrix, the robot's global position $(x, y)$ and yaw angle are extracted.
 
 ---
 
 ## 3. Odometry-Based Pose Propagation
 
-When no AprilTag is detected, the system relies on odometry to estimate the robot’s pose. The pose is propagated using a unicycle kinematic model, integrating linear velocity $v$, angular velocity $w$, and a time step $dt$.
+When no AprilTag is detected, the system relies on odometry to estimate the robot's pose. The pose is propagated using a unicycle kinematic model by integrating linear velocity $v$, angular velocity $w$, and a time step $dt$.
 
 Two motion cases are considered:
 - **Non-zero angular velocity**, modeled as motion along a circular arc
@@ -89,6 +89,7 @@ Two motion cases are considered:
 
 This odometric estimation provides a short-term pose prediction until visual measurements become available again.
 
+In this project, the previous pose, the odometry-based estimate, and the vision-based estimate are stored, and a fusion strategy is applied to reduce the error when odometry drifts.
 ---
 
 ## 4. Obstacle-Aware Random Motion Strategy
@@ -103,7 +104,12 @@ Laser range measurements are preprocessed to replace invalid values (such as `in
 
 The robot follows a simple reactive navigation strategy:
 - If an obstacle is detected within a predefined distance in front of the robot, it performs a turning maneuver toward the direction with more free space.
-- If no obstacle is detected, the robot moves forward while applying a small random angular velocity to encourage exploration.
+
+- If an obstacle is detected in front of the robot and both sides have similar distances to obstacles, the robot stops its linear motion and performs only an angular movement.
+
+- If no obstacle is detected in front of the robot, it moves forward while applying a small random angular velocity to encourage exploration.
+
+- If no obstacle is detected in the front of the robot but it is in any side of the robot, the robot moves forward while applying angular velocity to encourage exploration.
 
 The computed linear and angular velocities are sent to the robot through the HAL interface.
 
@@ -111,7 +117,7 @@ The computed linear and angular velocities are sent to the robot through the HAL
 
 ## 5. Pose Estimation and Visualization
 
-The robot’s pose estimate is continuously updated using:
+The robot's pose estimate is continuously updated using:
 - **Vision-based localization** when AprilTags are detected
 - **Odometry-based estimation** when no visual landmarks are available
 
