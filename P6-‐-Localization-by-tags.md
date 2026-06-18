@@ -128,3 +128,6 @@ The estimated pose $(x, y, \theta)$ is displayed in real time using the WebGUI i
 ## 6. Conclusion
 
 This project implements a hybrid localization approach that combines absolute pose estimation from AprilTags with relative pose estimation from odometry. By fusing visual and proprioceptive information, the system achieves robust and continuous localization in structured indoor environments where fiducial markers are available.
+
+## 7. Video:
+https://youtu.be/cskvXx8NTMg
