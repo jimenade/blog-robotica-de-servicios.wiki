@@ -1,140 +1,251 @@
 # Autonomous Navigation of a Localized Vacuum Cleaner Robot
 
-## Abstract  
+## Abstract:  
 This report presents the implementation of an autonomous vacuum cleaner robot capable of **localizing itself on a predefined map**, **constructing a navigable grid**, **systematically exploring the environment**, and **executing precise navigation commands**.  
 The project is divided into four key phases:  
-1. Map registration  
-2. Grid generation  
-3. Exploration using the Backtracking Spiral Algorithm (BSA)  
-4. Robot navigation  
+1. Map registration and coordinate transformation 
+2. Grid generation and obstacle inflation  
+3. Exploration using a hybrid BSA–BFS strategy 
+4. Robot navigation control
 
-Each stage integrates concepts from **geometric transformations**, **computer vision**, and **robot motion control** to achieve robust autonomous operation.
+The approach combines techniques from **geometric transformations**, **image processing**, **graph search algorithms**, **and control theory** to ensure complete and robust environment coverage.
 
 ---
 
-## 1. Map Registration
+## 1. Map Registration:
 
-The objective of this phase is to establish a **mathematical correspondence between real-world coordinates and the pixel coordinates of a map image**.  
-This transformation is characterized by four unknown parameters:  
-- **Two translational components**: \( t_x \), \( t_y \)  
-- **Rotation angle**: \( \alpha \)  
-- **Scale factor**: \( s \)  
+The objective of this phase is to establish a **mapping between the robot's real-world coordinates and the pixel coordinates of the environment map**.
+This is achieved through a rigid transformation defined by: 
+- A translation vector: \( t_x, t_y \)
+- A rotation of \(-pi/2\) radians  
+- A scale factor: \( s \)  
 
-The z-coordinate is disregarded since the robot operates on a planar surface.
-
-The generic transformation applied is expressed as:
-
-![transformation equation](https://github.com/user-attachments/assets/4ac713da-d1b6-496b-82ad-96f267439b64)
-
-To estimate these parameters, ten pairs of corresponding points were selected manually on the physical map and its digital representation. A larger number of points was deliberately chosen to **minimize measurement errors** through overdetermination.
-
-The transformation parameters were computed using the **least squares method** in a separate script containing all point correspondences. The resulting values are shown below:
-
-![least squares result](https://github.com/user-attachments/assets/7e26b58d-62ed-49ef-bec3-5b14de01ed24)
-
-Where:  
-- a = s * cos(alpha) 
-- b = s * sin(alpha)
-- \( t_x \) and \( t_y \) represent translations in the x and y directions, respectively.
-
-An initial assumption of \( \alpha = \frac{\pi}{2} \) radians was used to simplify the registration process with zero rotation.  
-While theoretically sound, practical experimentation revealed that **measurement inaccuracies** required empirical adjustment of the translation parameters.  
-Optimal performance was achieved with:
+The transformation is implemented as:
+```pyhton
+transformation_Matrix = [
+    [cos(-π/2), -sin(-π/2), 0, 4.07],
+    [sin(-π/2),  cos(-π/2), 0, 5.65],
+    [0, 0, 1, 0],
+    [0, 0, 0, 1]
+]
+```
+The resulting coordinates are scaled to match the map resolution:
+```pyhton
+pose2d = robot_pose_2d * scale
+```
+The values of translation are discovered experimentally:
 
 \[
-t_x = 680,  t_y = 580
+t_x = 4.07 meters,  t_y = 5.65 meters
 \]
 
 ---
 
-## 2. Grid Generation
+## 2. Grid Generation:
 
 Once the map has been registered, it is transformed into a **cell-based grid representation**, which serves as the foundation for path planning and exploration.
 
-### 2.1 Map Dilation  
-The original map is **dilated** using the OpenCV `dilate()` function. This step introduces a **safety buffer** around obstacles, allowing the robot to be modeled as a point during path planning.
+### 2.1. Environment Discretization:
+The continuous map is converted into a **grid of square cells**, with:
 
-- **Grid cell size:** 25 px  
-- **Safety margin:** 13 px (slightly larger than the robot’s physical radius)
+* Cell size: 32 pixels
+* Map dimensions: 1012 × 1012 pixels
 
-### 2.2 Grid Construction  
-The number of **rows and columns** in the grid is computed by dividing the map dimensions by the cell size and truncating to integer values.  
-A new matrix initialized with zeros represents the grid structure.
+Each cell represents a **navigable or non-navigable region**.
 
-Two nested loops are then used to traverse the dilated map. For each cell, the **most frequent pixel value** within its area is assigned as the cell’s value, effectively discretizing the environment.
+### 2.2. Obstacle Inflation:
+To ensure collision-free navigation, obstacles are **expanded using morphological dilation**:
+```python
+cv2.dilate()
+```
 
-### 2.3 Robot Localization  
-The grid cell corresponding to the robot’s current position is identified and **highlighted in blue**, which facilitates real-time visualization of the robot’s location within the grid.
+A safety margin is applied:
+
+- Safety margin: 5 pixels
+
+This allows the robot to be modeled as a **point during planning**, simplifying the problem.
+
+### 2.3 Free Cell Extraction:
+The grid is analyzed to extract the centers of traversable cells:
+```python
+getFreeCellsCenters()
+```
+A cell is considered free if it does not contain obstacle pixels:
+```python
+isCellFree()
+```
+
+### 2.4. Visualization: 
+Grid lines and cell states are visualized using color coding:
+
+* Free cells → Blue
+* Path → Indigo
+* Return cells → Orange
+* BFS paths → Green
+* Robot → Violet
+
+This visualization is key for **debugging and validation**.
 
 ---
 
-## 3. Exploration Algorithm: BSA
+## 3. Exploration Strategy:
+### 3.1. Overview:
+The exploration strategy is based on a **hybrid approach combining BSA (Backtracking Spiral Algorithm) and BFS (Breadth-First Search)**.
+The robot follows a **systematic directional exploration**, and when it becomes blocked, it uses BFS to reach pending unexplored areas.
 
-The exploration strategy is based on the **Backtracking Spiral Algorithm (BSA)**, which enables the robot to **systematically cover the entire environment** while retaining the ability to backtrack efficiently when no new cells are available.
-
-### 3.1 Directional Priorities  
-The robot prioritizes movement in the following order:  
+### 3.2. Directional Exploration (BSA-like):
+  
+The robot maintains a current direction:
 1. North  
 2. East  
-3. West  
-4. South  
+3. South  
+4. West  
 
-### 3.2 Data Structures  
-Two lists are maintained during exploration:  
-- **Visited list** – stores cells that have been explored.  
-- **Return points list** – stores branching points to which the robot can return when necessary.
+At each step:
 
-### 3.3 Neighbor Validation  
-A helper function evaluates whether a candidate neighbor is **valid** for exploration. A valid cell must:  
-- Not be an obstacle (e.g., pixel value = 127)  
-- Not have been visited previously
+1. Try to move forward
+2. If forward is blocked → rotate
+3. If no valid moves exist → trigger backtracking
 
-### 3.4 Algorithm Procedure  
-A **stack** is used to manage the exploration process. The algorithm proceeds as follows:
+This is implemented through:
 
-1. Pop a cell from the stack.  
-2. If the cell is already visited and present in the return list, remove it from the return list.  
-3. If the cell has not been visited:  
-   - Add it to the visited list.  
-   - Identify its valid neighbors based on the priority directions.  
-   - If multiple neighbors are found and the cell is not already in the return list, add it as a return point.  
-   - Push the neighbors onto the stack in **reverse order** to preserve directional priority during the next iteration.  
-4. If no valid neighbors exist, the robot selects the **nearest return point** and generates a path to it using a secondary BSA search.
-
-This procedure ensures full coverage of the environment while **minimizing unnecessary movements** through structured backtracking.
-
----
-
-## 4. Navigation Control
-
-The navigation system translates the planned cell-to-cell movements into **real-world robot commands**, using both **linear** and **angular** control loops.
-
-### 4.1 Direction and Orientation  
-The difference between the robot’s current cell and the target cell determines the desired direction.  
-The robot then performs rotations in increments of \( \frac{\pi}{2} \) until its orientation aligns with the target.
-
-### 4.2 Feedback Control  
-Two independent feedback loops regulate the robot’s motion:  
-- **Angular control loop:** Minimizes the orientation error.  
-- **Linear control loop:** Reduces the positional error until the target cell is reached.
-
-The **gain values** for both control loops are tuned experimentally to ensure smooth and stable motion.
-
-### 4.3 Trajectory Visualization  
-The robot’s trajectory is rendered on the map during navigation, enabling continuous monitoring and verification of movement accuracy.
+```python
+getFrontCoord()
+changeDirection()
+```
+### 3.3. Return Cell Management:
+During exploration, **branching points are stored** as return cells:
+```python
+getReturnCells()
+```
+These represent locations where alternative unexplored paths exist.
+When the robot gets stuck:
+```python
+isCellBlocked()
+```
+It selects the closest return point:
+```python
+getNearestReturnCell()
+```
 
 ---
 
-## 5. Conclusion
+## 4. BFS-Based Backtracking:
 
-The proposed system integrates **map registration**, **grid discretization**, **systematic exploration**, and **feedback-based navigation** to enable a vacuum cleaner robot to **autonomously explore and navigate** a known environment.  
+### 4.1. Motivation:
+When local exploration fails, the robot must **efficiently reconnect with unexplored regions**. This is achieved using BFS.
 
-Key contributions include:  
-- Accurate transformation between world and map coordinates using least squares fitting.  
-- Construction of a reliable grid representation with safety margins through image dilation.  
-- Implementation of the BSA algorithm for systematic exploration and effective backtracking.  
-- Precise control of robot motion using combined linear and angular feedback.
+### 4.2. Graph Construction:
+The BFS graph consists of:
 
-This work demonstrates the viability of combining **computer vision techniques**, **geometric modeling**, and **algorithmic exploration** to develop a robust autonomous mobile robot system suitable for indoor coverage applications.
+* Nodes: free cells + previously visited cells
+* Edges: 4-connected neighbors (no diagonals)
+
+```python
+getNeighbors()
+```
+
+### 4.3. Path Planning:  
+The BFS algorithm computes the shortest path:
+
+```python
+bfs(start, goal)
+```
+Path reconstruction is done via:
+
+```python
+reconstructPath()
+```
+
+### 4.4. Path Integration:  
+The resulting path is:
+
+* Added to the global trajectory
+* Used to update visited and return cells
+
+```python
+go2returnCell()
+```
+This ensures that **coverage continues without losing global consistency**.
 
 ---
+
+## 5. Path Generation:
+
+The overall coverage path is generated in:
+```python
+buildPath()
+```
+Algorithm flow:
+
+1. While there exist unexplored cells:
+* If blocked → BFS
+* Else → move forward or rotate
+
+2. Update:
+* path
+* free_cell_centers
+* return_cells
+
+The result is a path that covers all reachable cells in the map.
+
+---
+
+## 6. Robot Navigation:
+### 6.1. Orientation Calculation:
+The desired orientation between cells is computed using:
+```python
+atan2()
+getDirectionAngle()
+```
+### 6.2. Angular Control (PID):
+A proportional controller minimizes orientation error:
+```python
+PID()
+```
+Key aspects:
+* Error normalized in range [−π,π][-π, π][−π,π]
+* Ensures smooth rotation
+
+### 6.3. Motion Control:
+The robot follows a state machine:
+
+* FORWARD → move toward target cell
+* TURN → align orientation
+
+Linear velocity:
+```python
+HAL.setV()
+```
+Angular velocity:
+```python
+HAL.setW()
+```
+Velocity is proportional to:
+
+* Distance error (linear)
+* Angular error (rotational)
+
+### 6.4. Cell Transition:
+A cell is considered reached when:
+```python
+fwd_offset < threshold
+```
+Then:
+* Move to next cell
+* Update direction
+
+---
+
+## 7. Conclusion:
+This system demonstrates a robust solution for autonomous coverage of structured indoor environments, combining:
+
+* Accurate coordinate transformation
+* Grid-based environment abstraction
+* Hybrid exploration using BSA and BFS
+* Real-time feedback control
+
+The hybrid strategy ensures:
+* Complete coverage
+* Efficient recovery from dead-ends
+* Reduced redundancy compared to pure DFS
